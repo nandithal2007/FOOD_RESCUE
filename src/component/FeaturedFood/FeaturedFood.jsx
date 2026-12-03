@@ -10,7 +10,11 @@ const FeaturedFood = ({ food, actionPath, actionLabel }) => {
     <img
       src={foodImage}
       alt={foodName}
-      className="h-72 w-full object-cover" />
+      className="h-72 w-full object-cover"
+      onError={(event) => {
+        event.currentTarget.hidden = true;
+      }}
+    />
       
   </figure>
   <div className="card-body">

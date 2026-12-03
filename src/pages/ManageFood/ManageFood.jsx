@@ -180,6 +180,13 @@ const ManageFood = () => {
                 const acceptedAllocations = getAcceptedAllocations(donation);
                 const hasAcceptedAllocation = acceptedAllocations.length > 0;
                 const portionSummary = getDonationPortionSummary(donation);
+                const unallocatedReasons = [
+                  ...new Set(
+                    (donation.matchDiagnostics || [])
+                      .map((candidate) => candidate.reason)
+                      .filter((reason) => reason && reason !== "Eligible"),
+                  ),
+                ];
                 return (
                   <article
                     key={donation.id}
@@ -196,15 +203,13 @@ const ManageFood = () => {
                           {donation.foodType} · {donation.quantity} portions ·{" "}
                           {donation.location}
                         </p>
-                        {hasAcceptedAllocation && (
-                          <p className="mt-1 text-sm text-gray-700">
-                            Portions: {portionSummary.totalPortions} total ·{" "}
-                            {portionSummary.deliveredPortions} delivered ·{" "}
-                            {portionSummary.remainingPortions} remaining
-                            {" · "}
-                            {portionSummary.unallocatedPortions} unallocated
-                          </p>
-                        )}
+                        <p className="mt-1 text-sm text-gray-700">
+                          Portions: {portionSummary.totalPortions} total ·{" "}
+                          {portionSummary.deliveredPortions} delivered ·{" "}
+                          {portionSummary.remainingPortions} remaining
+                          {" · "}
+                          {portionSummary.unallocatedPortions} unallocated
+                        </p>
                       </div>
                       <StatusBadge
                         status={
@@ -218,6 +223,15 @@ const ManageFood = () => {
                     {!hasAcceptedAllocation && (
                       <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
                         Waiting for an NGO to accept this donation.
+                      </p>
+                    )}
+                    {portionSummary.unallocatedPortions > 0 && (
+                      <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                        {portionSummary.unallocatedPortions} portions remain
+                        unallocated
+                        {unallocatedReasons.length > 0
+                          ? `: ${unallocatedReasons.join("; ")}`
+                          : "."}
                       </p>
                     )}
                     <p className="text-xs text-gray-500">

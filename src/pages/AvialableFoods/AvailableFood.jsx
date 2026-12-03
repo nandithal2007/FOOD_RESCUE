@@ -12,6 +12,9 @@ const AvailableFood = ({allfood}) => {
             src={allfood.foodImage}
             alt={allfood.foodName}
             className="h-64 w-full object-cover"
+            onError={(event) => {
+              event.currentTarget.hidden = true;
+            }}
           />
         </figure>
       )}

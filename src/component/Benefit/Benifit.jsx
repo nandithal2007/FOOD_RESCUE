@@ -26,6 +26,9 @@ const Benifit = () => {
               src="https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=1200&q=85"
               alt=""
               className="absolute inset-0 h-full w-full object-cover opacity-25 transition duration-500 group-hover:scale-105 group-hover:opacity-35"
+              onError={(event) => {
+                event.currentTarget.hidden = true;
+              }}
             />
             <div className="absolute inset-0 bg-gradient-to-r from-[#FFFFFF]/95 via-[#FFFFFF]/80 to-transparent" />
             <div className="relative max-w-md">
@@ -56,6 +59,9 @@ const Benifit = () => {
               src="https://images.unsplash.com/photo-1593113598332-cd288d649433?auto=format&fit=crop&w=1200&q=85"
               alt=""
               className="absolute inset-0 h-full w-full object-cover opacity-25 transition duration-500 group-hover:scale-105 group-hover:opacity-35"
+              onError={(event) => {
+                event.currentTarget.hidden = true;
+              }}
             />
             <div className="absolute inset-0 bg-gradient-to-r from-[#FFFFFF]/95 via-[#FFFFFF]/80 to-transparent" />
             <div className="relative max-w-md">

@@ -22,7 +22,14 @@ const Review = ({rev}) => {
         </div>
 
         <div className='flex items-center gap-2 mt-4'>
-             <img src={photo} alt="photo" className='w-15 h-15 rounded-full border border-green-400'/>
+             <img
+                src={photo}
+                alt="photo"
+                className='w-15 h-15 rounded-full border border-green-400'
+                onError={(event) => {
+                    event.currentTarget.hidden = true;
+                }}
+             />
 
              <div className=''>
                 <h1 className='text-sm font-semibold'>{name}</h1>

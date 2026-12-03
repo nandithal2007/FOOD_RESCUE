@@ -90,6 +90,9 @@ const FeaturedFoods = () => {
                       src={food.foodImage || foodPhotos[index % foodPhotos.length]}
                       alt=""
                       className="food-card-plate"
+                      onError={(event) => {
+                        event.currentTarget.hidden = true;
+                      }}
                     />
                   </div>
                   <div className="food-card-body">

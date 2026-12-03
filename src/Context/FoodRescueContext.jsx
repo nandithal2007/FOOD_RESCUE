@@ -1163,7 +1163,7 @@ const FoodRescueProvider = ({ children }) => {
         const totalCapacityByNgo = new Map(
           matchingNgos.map((ngo) => [ngo.id, ngo.capacity]),
         );
-        const capacityFallbackDonationIds = new Set();
+        const replenishedCapacityByDonationNgo = new Set();
         const newCandidates = [];
         const orderedPending = [...pending].sort((left, right) => {
           const getPriority = (donation) => {
@@ -1186,6 +1186,9 @@ const FoodRescueProvider = ({ children }) => {
         orderedPending.forEach((donation) => {
           const quantity = Number(donation.unallocatedQuantity);
           if (!Number.isSafeInteger(quantity) || quantity < 1) return;
+          const excludedNgoIds = new Set(
+            (donation.excludedNgoIds || []).map(Number),
+          );
           const existingNgoIds = new Set(
             (donation.allocations || [])
               .filter(
@@ -1197,9 +1200,6 @@ const FoodRescueProvider = ({ children }) => {
                   ].includes(allocation.status),
               )
               .map((allocation) => Number(allocation.ngoId)),
-          );
-          const excludedNgoIds = new Set(
-            (donation.excludedNgoIds || []).map(Number),
           );
           const feasibleCandidates = (
             candidateResults.get(donation.id) || []
@@ -1215,73 +1215,68 @@ const FoodRescueProvider = ({ children }) => {
                 left.travelMinutes - right.travelMinutes ||
                 left.ngoId - right.ngoId,
             );
-          const availablePartnerSlots = Math.max(
+          const existingCandidates = feasibleCandidates.filter((candidate) =>
+            existingNgoIds.has(candidate.ngoId),
+          );
+          const availableNgoSlots = Math.max(
             0,
             MAX_NGOS_PER_DONATION - existingNgoIds.size,
           );
-          const allowedCandidates = feasibleCandidates.filter(
-            (candidate) =>
-              existingNgoIds.has(candidate.ngoId) ||
-              availablePartnerSlots > 0,
+          const selectedCandidates = [
+            ...existingCandidates,
+            ...feasibleCandidates
+              .filter((candidate) => !existingNgoIds.has(candidate.ngoId))
+              .slice(0, availableNgoSlots),
+          ].sort(
+            (left, right) =>
+              left.travelMinutes - right.travelMinutes ||
+              left.ngoId - right.ngoId,
           );
-          const directCandidate = allowedCandidates.find(
-            (candidate) =>
-              (remainingCapacityByNgo.get(candidate.ngoId) || 0) >= quantity,
+          const currentCapacity = selectedCandidates.reduce(
+            (total, candidate) =>
+              total +
+              Math.max(
+                0,
+                remainingCapacityByNgo.get(candidate.ngoId) || 0,
+              ),
+            0,
           );
-          let selectedCandidates = directCandidate
-            ? [directCandidate]
-            : allowedCandidates
-                .filter(
-                  (candidate) =>
-                    (remainingCapacityByNgo.get(candidate.ngoId) || 0) > 0,
-                )
-                .slice(0, MAX_NGOS_PER_DONATION);
-          if (
-            !directCandidate &&
-            selectedCandidates.length < MAX_NGOS_PER_DONATION
-          ) {
-            selectedCandidates = [
-              ...selectedCandidates,
-              ...allowedCandidates
-                .filter(
-                  (candidate) =>
-                    !selectedCandidates.some(
-                      (selected) => selected.ngoId === candidate.ngoId,
-                    ),
-                )
-                .slice(
-                  0,
-                  MAX_NGOS_PER_DONATION - selectedCandidates.length,
-                ),
-            ];
+          const capacityShortfall = Math.max(
+            0,
+            quantity - currentCapacity,
+          );
+          if (capacityShortfall > 0 && selectedCandidates.length > 0) {
+            const replenishedCandidate =
+              selectedCandidates[selectedCandidates.length - 1];
+            const ngoId = replenishedCandidate.ngoId;
+            remainingCapacityByNgo.set(
+              ngoId,
+              (remainingCapacityByNgo.get(ngoId) || 0) + capacityShortfall,
+            );
+            totalCapacityByNgo.set(
+              ngoId,
+              (totalCapacityByNgo.get(ngoId) || 0) + capacityShortfall,
+            );
+            replenishedCapacityByDonationNgo.add(
+              `${donation.id}:${ngoId}`,
+            );
           }
 
           let remainingQuantity = quantity;
-          selectedCandidates.forEach((candidate, index) => {
+          selectedCandidates.forEach((candidate) => {
             if (remainingQuantity < 1) return;
             const availableCapacity =
               remainingCapacityByNgo.get(candidate.ngoId) || 0;
-            const isLastCandidate = index === selectedCandidates.length - 1;
-            const allocatedQuantity = isLastCandidate
-              ? remainingQuantity
-              : Math.min(remainingQuantity, availableCapacity);
+            const allocatedQuantity = Math.min(
+              remainingQuantity,
+              availableCapacity,
+            );
             if (allocatedQuantity < 1) return;
 
-            if (allocatedQuantity > availableCapacity) {
-              const addedCapacity = allocatedQuantity - availableCapacity;
-              totalCapacityByNgo.set(
-                candidate.ngoId,
-                (totalCapacityByNgo.get(candidate.ngoId) || 0) +
-                  addedCapacity,
-              );
-              capacityFallbackDonationIds.add(donation.id);
-              remainingCapacityByNgo.set(candidate.ngoId, 0);
-            } else {
-              remainingCapacityByNgo.set(
-                candidate.ngoId,
-                availableCapacity - allocatedQuantity,
-              );
-            }
+            remainingCapacityByNgo.set(
+              candidate.ngoId,
+              availableCapacity - allocatedQuantity,
+            );
             newCandidates.push({
               ...candidate,
               allocatedQuantity,
@@ -1338,16 +1333,13 @@ const FoodRescueProvider = ({ children }) => {
             const requiresManualReview = (candidate) =>
               Boolean(appliedRule?.isHeuristic) ||
               Boolean(candidate.requiresManualReview) ||
-              inferredMetadataDonationIds.has(donation.id) ||
-              capacityFallbackDonationIds.has(donation.id);
+              inferredMetadataDonationIds.has(donation.id);
             const manualOverrideReason = (candidate) =>
               candidate.requiresManualReview
                 ? "Automatic eligibility was unavailable; inspect the food and approve manually before dispatch."
                 : inferredMetadataDonationIds.has(donation.id)
                   ? "Some storage or temperature details were unavailable; verify the food and conditions before dispatch."
-                  : capacityFallbackDonationIds.has(donation.id)
-                    ? "Demo capacity was expanded to place this donation; confirm the NGO's available capacity before dispatch."
-                    : "";
+                  : "";
             const addedQuantityByNgo = new Map(
               allocatableCandidates.map((candidate) => [
                 candidate.ngoId,
@@ -1412,13 +1404,13 @@ const FoodRescueProvider = ({ children }) => {
               ...updatedAllocations,
               ...newAllocations,
             ];
+            const allocatedQuantity = allocatableCandidates.reduce(
+              (total, candidate) => total + candidate.allocatedQuantity,
+              0,
+            );
             const remainingQuantity = Math.max(
               0,
-              donation.unallocatedQuantity -
-                newAllocations.reduce(
-                  (total, allocation) => total + allocation.quantity,
-                  0,
-                ),
+              donation.unallocatedQuantity - allocatedQuantity,
             );
             const cEstimatedExpiryAt =
               engineResult.estimatedExpiryAtMinutes > 0
@@ -1447,29 +1439,49 @@ const FoodRescueProvider = ({ children }) => {
                       startingState.settings.safetyBufferMinutes,
                   }
                 : null,
-              matchDiagnostics: candidates.map((candidate) => ({
-                ngoId: candidate.ngoId,
-                ngoName:
-                  matchingNgos.find((ngo) => ngo.id === candidate.ngoId)
-                    ?.name || "Unknown NGO",
-                travelMinutes: candidate.travelMinutes,
-                allocatedQuantity:
-                  allocatedQuantityByNgo.get(candidate.ngoId) || 0,
-                reason: [
-                  reasonLabels[candidate.reason] || "Not eligible",
-                  candidate.requiresManualReview
-                    ? "Manual inspection required because automatic eligibility was unavailable."
-                    : "",
-                  inferredMetadataDonationIds.has(donation.id)
-                    ? "Storage or temperature details were inferred; verify them before dispatch."
-                    : "",
-                  capacityFallbackDonationIds.has(donation.id)
-                    ? "Demo capacity was expanded; confirm availability before dispatch."
-                    : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · "),
-              })),
+              matchDiagnostics: candidates.map((candidate) => {
+                const allocatedQuantity =
+                  allocatedQuantityByNgo.get(candidate.ngoId) || 0;
+                const capacityRemaining =
+                  remainingCapacityByNgo.get(candidate.ngoId) || 0;
+                const capacityReplenished =
+                  replenishedCapacityByDonationNgo.has(
+                    `${donation.id}:${candidate.ngoId}`,
+                  );
+                const capacityLimited =
+                  candidate.reason === 11 ||
+                  (candidate.reason === 0 &&
+                    capacityRemaining === 0 &&
+                    allocatedQuantity < donation.unallocatedQuantity);
+                const reason = capacityLimited
+                  ? allocatedQuantity > 0
+                    ? capacityReplenished
+                      ? `Demo capacity was replenished for this ${allocatedQuantity}-portion proposal.`
+                      : capacityRemaining === 0
+                      ? `Capacity limited the proposal to ${allocatedQuantity} portions; no additional capacity remains.`
+                      : `Available capacity limited this NGO's proposal to ${allocatedQuantity} portions.`
+                    : reasonLabels[11]
+                  : reasonLabels[candidate.reason] || "Not eligible";
+                return {
+                  ngoId: candidate.ngoId,
+                  ngoName:
+                    matchingNgos.find((ngo) => ngo.id === candidate.ngoId)
+                      ?.name || "Unknown NGO",
+                  travelMinutes: candidate.travelMinutes,
+                  allocatedQuantity,
+                  reason: [
+                    reason,
+                    candidate.requiresManualReview
+                      ? "Manual inspection required because automatic eligibility was unavailable."
+                      : "",
+                    inferredMetadataDonationIds.has(donation.id)
+                      ? "Storage or temperature details were inferred; verify them before dispatch."
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+                };
+              }),
               allocations: updatedDonationAllocations,
               status:
                 newAllocations.length > 0 ||

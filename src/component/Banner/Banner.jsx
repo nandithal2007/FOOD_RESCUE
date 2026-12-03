@@ -71,6 +71,9 @@ const Banner = () => {
               src="https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=1400&q=90"
               alt="Overhead view of a colorful fresh meal with vegetables, herbs, and lime"
               className="h-full w-full rounded-full object-cover"
+              onError={(event) => {
+                event.currentTarget.hidden = true;
+              }}
             />
           </div>
           <div className="rescue-hero-sticker absolute bottom-[8%] left-[1%] hidden rounded-full px-4 py-3 text-xs font-semibold sm:block lg:bottom-[12%] lg:left-[-2%]">

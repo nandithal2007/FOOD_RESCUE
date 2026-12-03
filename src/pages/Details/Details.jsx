@@ -28,6 +28,9 @@ const Details = () => {
                 src={donation.foodImage}
                 alt={donation.foodName}
                 className="h-72 w-full rounded-lg object-cover md:w-80"
+                onError={(event) => {
+                  event.currentTarget.hidden = true;
+                }}
               />
             )}
             <div className="flex-1">
