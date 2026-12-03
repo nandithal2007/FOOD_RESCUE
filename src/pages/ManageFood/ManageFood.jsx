@@ -14,7 +14,79 @@ import {
 import { getDonationPortionSummary } from "../../utils/donationPortions";
 
 const StatusBadge = ({ status }) => (
-  <span className="badge badge-outline whitespace-nowrap">{status}</span>
+  <span className="badge badge-outline whitespace-nowrap border-[#C8BFA8] bg-[#FBF8EF] text-[#584A23]">
+    {status}
+  </span>
+);
+
+const FoodPlateIllustration = ({ compact = false }) => (
+  <div
+    role="img"
+    aria-label="Illustration of a fresh meal on a plate"
+    className={`relative isolate grid aspect-square place-items-center overflow-hidden rounded-full border-[10px] border-white bg-[#E8E9E8] shadow-[0_16px_38px_rgba(30,36,43,0.12)] ${
+      compact ? "h-full w-full border-[6px]" : "w-full max-w-[19rem]"
+    }`}
+  >
+    <div className="absolute inset-[8%] rounded-full border border-[#E8E0D0] bg-white shadow-inner" />
+    <div className="absolute inset-[19%] rounded-full bg-[#F5EBD7]" />
+    <span className="absolute left-[27%] top-[28%] text-4xl sm:text-5xl" aria-hidden="true">
+      🍛
+    </span>
+    <span className="absolute right-[24%] top-[27%] text-3xl sm:text-4xl" aria-hidden="true">
+      🥬
+    </span>
+    <span className="absolute bottom-[26%] left-[28%] text-3xl sm:text-4xl" aria-hidden="true">
+      🥕
+    </span>
+    <span className="absolute bottom-[26%] right-[25%] text-3xl sm:text-4xl" aria-hidden="true">
+      🍋
+    </span>
+  </div>
+);
+
+const DonationThumbnail = ({ donation }) => {
+  const [imageUnavailable, setImageUnavailable] = useState(false);
+
+  return (
+    <div className="h-44 w-full shrink-0 overflow-hidden rounded-2xl bg-[#ECEEF0] p-3 md:h-full md:w-52">
+      {donation.foodImage && !imageUnavailable ? (
+        <img
+          src={donation.foodImage}
+          alt={`${donation.foodName} food`}
+          className="h-full w-full rounded-xl object-cover"
+          onError={() => setImageUnavailable(true)}
+        />
+      ) : (
+        <FoodPlateIllustration compact />
+      )}
+    </div>
+  );
+};
+
+const FoodCategoryCards = () => (
+  <div className="mt-6 grid gap-3 sm:grid-cols-3">
+    {[
+      { icon: "🍲", title: "Prepared meals", detail: "Cooked dishes and curries" },
+      { icon: "🍞", title: "Bread & grains", detail: "Bakery, rice and staples" },
+      { icon: "🥬", title: "Fresh produce", detail: "Fruit and vegetables" },
+    ].map((category) => (
+      <article
+        key={category.title}
+        className="flex items-center gap-4 rounded-2xl border border-[#C8BFA8] bg-white p-4 shadow-sm"
+      >
+        <span
+          aria-hidden="true"
+          className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#F7F1DE] text-2xl"
+        >
+          {category.icon}
+        </span>
+        <div>
+          <h2 className="font-semibold text-[#1E242B]">{category.title}</h2>
+          <p className="mt-1 text-sm text-[#6B6253]">{category.detail}</p>
+        </div>
+      </article>
+    ))}
+  </div>
 );
 
 const allocationStatusLabel = (allocation) =>
@@ -47,20 +119,30 @@ const ManageFood = () => {
   const visibleDonations = showHistory ? historyDonations : activeDonations;
 
   return (
-    <div className="w-full secondary min-h-screen py-32">
+    <main className="min-h-screen w-full bg-[#F3F4F6] py-28 text-[#1E242B] sm:py-32">
       <div className="responsive">
-        <div className="text-color text-center">
-          <h1 className="mb-3 text-3xl font-bold">My Donation Status</h1>
-          <p className="text-sm font-bold">
-            Follow matching decisions, unallocated portions, and each NGO
-            delivery update.
-          </p>
-        </div>
+        <header className="grid items-center gap-8 rounded-[2rem] border border-[#C8BFA8] bg-[#F7F7F5] p-6 shadow-sm sm:p-9 lg:grid-cols-[1.2fr_0.8fr] lg:p-12">
+          <div className="text-center lg:text-left">
+            <p className="mb-3 text-xs font-bold uppercase tracking-[0.2em] text-[#8B6B13]">
+              Donor dashboard
+            </p>
+            <h1 className="mb-4 font-editorial text-4xl font-semibold leading-tight sm:text-5xl">
+              My Donation <span className="text-[#D6A626]">Status</span>
+            </h1>
+            <p className="mx-auto max-w-xl text-sm leading-6 text-[#59616A] sm:text-base lg:mx-0">
+              Follow matching decisions, unallocated portions, and each NGO
+              delivery update.
+            </p>
+          </div>
+          <div className="mx-auto w-full max-w-[19rem] rounded-full bg-[#E8E9E8] p-3 lg:ml-auto">
+            <FoodPlateIllustration />
+          </div>
+        </header>
 
         <div className="mt-6 flex justify-center">
           <button
             type="button"
-            className="btn btn-outline"
+            className="btn btn-outline rounded-full border-[#D6A626] bg-white px-6 text-[#584A23] hover:bg-[#F7F1DE]"
             aria-pressed={showHistory}
             onClick={() => setShowHistory((current) => !current)}
           >
@@ -71,18 +153,27 @@ const ManageFood = () => {
         </div>
 
         {visibleDonations.length === 0 ? (
-          <div className="mt-10 rounded-xl bg-white p-8 text-center shadow-sm">
-            <p className="font-bold">
-              {showHistory
-                ? "No past, delivered, or expired donations to show."
-                : "You have no active donations."}
-            </p>
-            {!showHistory && (
-              <Link className="btn primary mt-4 text-white" to="/addfood">
-                List Surplus Food
-              </Link>
-            )}
-          </div>
+          <>
+            <section className="mt-10 rounded-[1.75rem] border border-[#C8BFA8] bg-white p-6 text-center shadow-sm sm:p-9">
+              <span className="mb-4 inline-flex rounded-full bg-[#F7F1DE] px-4 py-2 text-xs font-bold uppercase tracking-[0.16em] text-[#765D0B]">
+                {showHistory ? "Donation history" : "Ready to share surplus"}
+              </span>
+              <p className="text-lg font-semibold text-[#1E242B]">
+                {showHistory
+                  ? "No past, delivered, or expired donations to show."
+                  : "You have no active donations."}
+              </p>
+              {!showHistory && (
+                <Link
+                  className="btn primary mt-5 rounded-full border-none px-6 font-semibold"
+                  to="/addfood"
+                >
+                  List Surplus Food
+                </Link>
+              )}
+            </section>
+            {!showHistory && <FoodCategoryCards />}
+          </>
         ) : (
           <div className="mt-10 grid gap-5">
             {visibleDonations.map((donation) => {
@@ -92,18 +183,12 @@ const ManageFood = () => {
                 return (
                   <article
                     key={donation.id}
-                    className="card bg-base-100 shadow-sm md:card-side"
+                    className="grid overflow-hidden rounded-[1.5rem] border border-[#C8BFA8] bg-white shadow-sm transition hover:shadow-md md:grid-cols-[13rem_1fr]"
                   >
-                  {donation.foodImage && (
-                    <figure className="md:w-56">
-                      <img
-                        src={donation.foodImage}
-                        alt={donation.foodName}
-                        className="h-52 w-full object-cover md:h-full"
-                      />
-                    </figure>
-                  )}
-                  <div className="card-body">
+                  <div className="p-4 md:p-5">
+                    <DonationThumbnail donation={donation} />
+                  </div>
+                  <div className="card-body p-5 sm:p-7">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <h2 className="card-title">{donation.foodName}</h2>
@@ -173,7 +258,7 @@ const ManageFood = () => {
                           return (
                             <div
                               key={allocation.id}
-                              className="rounded-lg border border-green-800/20 bg-green-50 p-3"
+                              className="rounded-xl border border-[#C8BFA8] bg-[#F7F7F5] p-4"
                             >
                               <div className="flex flex-wrap justify-between gap-2">
                                 <strong>{allocation.ngoName}</strong>
@@ -262,7 +347,7 @@ const ManageFood = () => {
           </div>
         )}
       </div>
-    </div>
+    </main>
   );
 };
 
