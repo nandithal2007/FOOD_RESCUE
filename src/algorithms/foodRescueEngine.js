@@ -13,6 +13,7 @@ const foodWindowCategoryNames = [
   "rotis_bread",
   "dry_snacks",
 ];
+const bengaluruUtcOffsetMinutes = 330;
 
 let enginePromise;
 
@@ -88,7 +89,9 @@ export const normalizeNgoForMatching = (ngo = {}, defaults = {}) => {
 const openingMinute = (value, fallback) => {
   const time = isValidClockTime(value) ? value : fallback;
   const [hours, minutes] = time.split(":").map(Number);
-  return hours * 60 + minutes;
+  return (
+    (hours * 60 + minutes - bengaluruUtcOffsetMinutes + 1440) % 1440
+  );
 };
 
 const allocate = (module, bytes, allocations) => {

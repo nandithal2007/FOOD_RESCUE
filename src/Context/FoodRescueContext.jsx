@@ -24,7 +24,6 @@ import {
 
 const STORAGE_KEY = "foodrescue.food-rescue.v1";
 const STATE_SYNC_EVENT = "foodrescue:shared-state";
-const MAX_NGOS_PER_DONATION = 2;
 // Read the former key once so existing browser simulations survive the rebrand.
 const LEGACY_STORAGE_KEY = "sharebite.food-rescue.v1";
 const providerInstanceId =
@@ -94,10 +93,10 @@ const createInitialState = () => ({
       name: "Kengeri Annapoorna Seva Trust",
       location: "Kengeri Satellite Town",
       locationNode: 5,
-      capacity: 80,
-      availableCapacity: 80,
-      openingTime: "08:00",
-      closingTime: "21:30",
+      capacity: 1000,
+      availableCapacity: 1000,
+      openingTime: "06:00",
+      closingTime: "22:00",
       isAvailable: true,
     },
     {
@@ -105,10 +104,10 @@ const createInitialState = () => ({
       name: "RR Nagar Arogya & Meal Shelter",
       location: "Rajarajeshwari Nagar",
       locationNode: 6,
-      capacity: 100,
-      availableCapacity: 100,
-      openingTime: "08:00",
-      closingTime: "21:30",
+      capacity: 1000,
+      availableCapacity: 1000,
+      openingTime: "06:00",
+      closingTime: "22:00",
       isAvailable: true,
     },
     {
@@ -116,10 +115,10 @@ const createInitialState = () => ({
       name: "Nayandahalli Community Food Bank",
       location: "Nayandahalli",
       locationNode: 7,
-      capacity: 90,
-      availableCapacity: 90,
-      openingTime: "08:00",
-      closingTime: "21:30",
+      capacity: 1000,
+      availableCapacity: 1000,
+      openingTime: "06:00",
+      closingTime: "22:00",
       isAvailable: true,
     },
     {
@@ -127,10 +126,10 @@ const createInitialState = () => ({
       name: "Uttarahalli Hope Kitchen",
       location: "Uttarahalli",
       locationNode: 8,
-      capacity: 60,
-      availableCapacity: 60,
-      openingTime: "08:00",
-      closingTime: "21:00",
+      capacity: 1000,
+      availableCapacity: 1000,
+      openingTime: "06:00",
+      closingTime: "22:00",
       isAvailable: true,
     },
   ],
@@ -479,9 +478,10 @@ const readStoredState = () => {
       const savedCapacity = Number(saved?.capacity);
       const reservedCapacity = reservedCapacityByNgo.get(ngo.id) || 0;
       const capacity = Math.max(
+        ngo.capacity,
         Number.isSafeInteger(savedCapacity) && savedCapacity >= 0
           ? savedCapacity
-          : ngo.capacity,
+          : 0,
         reservedCapacity,
       );
       const availableCapacity = Math.max(
@@ -910,7 +910,10 @@ const FoodRescueProvider = ({ children }) => {
   const commitState = useCallback((nextState, options = {}) => {
     let committedState = ensureAvailableDeliveryPeople(nextState);
     try {
-      if (options.persist !== false) {
+      if (
+        options.persist !== false &&
+        options.preservePersistedDonations !== false
+      ) {
         const stored = localStorage.getItem(STORAGE_KEY);
         const persisted = stored ? JSON.parse(stored) : null;
         if (Array.isArray(persisted?.donations)) {
@@ -1079,79 +1082,8 @@ const FoodRescueProvider = ({ children }) => {
           result.donationResults.map((item) => [item.donationId, item]),
         );
         const pendingById = new Map(pending.map((item) => [item.id, item]));
-        let candidates = result.candidates;
-        const reviewFallbackDonations = pending.filter((donation) => {
-          const expiresAt = Date.parse(
-            donation.estimatedExpiryAt || donation.expiresAt,
-          );
-          return (
-            (donationResults.get(donation.id)?.unallocatedQuantity || 0) > 0 &&
-            Number.isFinite(expiresAt) &&
-            expiresAt > Date.now()
-          );
-        });
-
-        if (reviewFallbackDonations.length) {
-          const reviewFallbackIds = new Set(
-            reviewFallbackDonations.map((donation) => donation.id),
-          );
-          const reviewedAt = new Date().toISOString();
-          const fallbackRulesByKey = new Map();
-          reviewFallbackDonations.forEach((donation) => {
-            const foodType =
-              donation.matchingFoodCategory ||
-              normalizeFoodCategory(donation.foodType);
-            const storageCondition =
-              donation.storageCondition || "ambient";
-            const ruleKey = `${normalizeFoodCategory(foodType)}|${normalizeStorageCondition(
-              storageCondition,
-            )}`;
-            if (fallbackRulesByKey.has(ruleKey)) return;
-            fallbackRulesByKey.set(ruleKey, {
-              foodType,
-              storageCondition,
-              handlingRule:
-                "Manual-review proposal only; inspect before dispatch.",
-              sourceReference: "FoodRescue local review fallback",
-              version: "FoodRescue-review-1",
-              reviewedBy: "FoodRescue local simulation",
-              minimumTemperatureC: -50,
-              maximumTemperatureC: 100,
-              maximumHandlingMinutes: 2147483647,
-              reviewedAt,
-              effectiveAt: reviewedAt,
-              expiresAt: new Date(
-                Date.now() + 24 * 60 * 60 * 1000,
-              ).toISOString(),
-              verified: true,
-              isHeuristic: false,
-            });
-          });
-          const fallbackRules = [...fallbackRulesByKey.values()];
-          const fallbackResult = await matchDonations({
-            donations: reviewFallbackDonations.map(
-              (donation) => matchingDonationsById.get(donation.id),
-            ),
-            ngos: matchingNgos,
-            foodRules: fallbackRules,
-            roads: ROAD_NETWORK,
-            locationCount: LOCATIONS.length,
-            safetyBufferMinutes: 0,
-          });
-          candidates = [
-            ...candidates.filter(
-              (candidate) => !reviewFallbackIds.has(candidate.donationId),
-            ),
-            ...fallbackResult.candidates
-              .map((candidate) => ({
-                ...candidate,
-                requiresManualReview: true,
-              })),
-          ];
-        }
-
         const candidateResults = new Map();
-        candidates.forEach((candidate) => {
+        result.candidates.forEach((candidate) => {
           const donationCandidates =
             candidateResults.get(candidate.donationId) || [];
           donationCandidates.push(candidate);
@@ -1160,10 +1092,6 @@ const FoodRescueProvider = ({ children }) => {
         const remainingCapacityByNgo = new Map(
           matchingNgos.map((ngo) => [ngo.id, ngo.availableCapacity]),
         );
-        const totalCapacityByNgo = new Map(
-          matchingNgos.map((ngo) => [ngo.id, ngo.capacity]),
-        );
-        const replenishedCapacityByDonationNgo = new Set();
         const newCandidates = [];
         const orderedPending = [...pending].sort((left, right) => {
           const getPriority = (donation) => {
@@ -1207,7 +1135,7 @@ const FoodRescueProvider = ({ children }) => {
             .filter(
               (candidate) =>
                 candidate.travelMinutes >= 0 &&
-                [0, 11].includes(candidate.reason) &&
+                candidate.reason === 0 &&
                 !excludedNgoIds.has(candidate.ngoId),
             )
             .sort(
@@ -1218,50 +1146,16 @@ const FoodRescueProvider = ({ children }) => {
           const existingCandidates = feasibleCandidates.filter((candidate) =>
             existingNgoIds.has(candidate.ngoId),
           );
-          const availableNgoSlots = Math.max(
-            0,
-            MAX_NGOS_PER_DONATION - existingNgoIds.size,
-          );
           const selectedCandidates = [
             ...existingCandidates,
-            ...feasibleCandidates
-              .filter((candidate) => !existingNgoIds.has(candidate.ngoId))
-              .slice(0, availableNgoSlots),
+            ...feasibleCandidates.filter(
+              (candidate) => !existingNgoIds.has(candidate.ngoId),
+            ),
           ].sort(
             (left, right) =>
               left.travelMinutes - right.travelMinutes ||
               left.ngoId - right.ngoId,
           );
-          const currentCapacity = selectedCandidates.reduce(
-            (total, candidate) =>
-              total +
-              Math.max(
-                0,
-                remainingCapacityByNgo.get(candidate.ngoId) || 0,
-              ),
-            0,
-          );
-          const capacityShortfall = Math.max(
-            0,
-            quantity - currentCapacity,
-          );
-          if (capacityShortfall > 0 && selectedCandidates.length > 0) {
-            const replenishedCandidate =
-              selectedCandidates[selectedCandidates.length - 1];
-            const ngoId = replenishedCandidate.ngoId;
-            remainingCapacityByNgo.set(
-              ngoId,
-              (remainingCapacityByNgo.get(ngoId) || 0) + capacityShortfall,
-            );
-            totalCapacityByNgo.set(
-              ngoId,
-              (totalCapacityByNgo.get(ngoId) || 0) + capacityShortfall,
-            );
-            replenishedCapacityByDonationNgo.add(
-              `${donation.id}:${ngoId}`,
-            );
-          }
-
           let remainingQuantity = quantity;
           selectedCandidates.forEach((candidate) => {
             if (remainingQuantity < 1) return;
@@ -1444,10 +1338,6 @@ const FoodRescueProvider = ({ children }) => {
                   allocatedQuantityByNgo.get(candidate.ngoId) || 0;
                 const capacityRemaining =
                   remainingCapacityByNgo.get(candidate.ngoId) || 0;
-                const capacityReplenished =
-                  replenishedCapacityByDonationNgo.has(
-                    `${donation.id}:${candidate.ngoId}`,
-                  );
                 const capacityLimited =
                   candidate.reason === 11 ||
                   (candidate.reason === 0 &&
@@ -1455,11 +1345,7 @@ const FoodRescueProvider = ({ children }) => {
                     allocatedQuantity < donation.unallocatedQuantity);
                 const reason = capacityLimited
                   ? allocatedQuantity > 0
-                    ? capacityReplenished
-                      ? `Demo capacity was replenished for this ${allocatedQuantity}-portion proposal.`
-                      : capacityRemaining === 0
-                      ? `Capacity limited the proposal to ${allocatedQuantity} portions; no additional capacity remains.`
-                      : `Available capacity limited this NGO's proposal to ${allocatedQuantity} portions.`
+                    ? `Capacity limited the proposal to ${allocatedQuantity} portions; no additional capacity remains.`
                     : reasonLabels[11]
                   : reasonLabels[candidate.reason] || "Not eligible";
                 return {
@@ -1524,7 +1410,6 @@ const FoodRescueProvider = ({ children }) => {
           ngos: matchingNgos.map((ngo) => {
             return {
               ...ngo,
-              capacity: totalCapacityByNgo.get(ngo.id) ?? ngo.capacity,
               availableCapacity:
                 remainingCapacityByNgo.get(ngo.id) ?? ngo.availableCapacity,
             };
@@ -1562,6 +1447,34 @@ const FoodRescueProvider = ({ children }) => {
               preparedAt: donation.preparedAt,
               ambientTempC: donation.temperatureC ?? donation.ambientTempC,
             });
+            const activeAllocatedQuantity = (donation.allocations || [])
+              .filter(
+                (allocation) =>
+                  ![
+                    "Rejected",
+                    "Cancelled",
+                    "Reservation Expired",
+                  ].includes(allocation.status),
+              )
+              .reduce((total, allocation) => {
+                const quantity = Number(
+                  allocation.status === "Delivered"
+                    ? allocation.receivedQuantity ?? allocation.quantity
+                    : allocation.quantity,
+                );
+                return Number.isSafeInteger(quantity) && quantity > 0
+                  ? total + quantity
+                  : total;
+              }, 0);
+            const recoveredUnallocatedQuantity =
+              donation.status === "Unmatched" &&
+              donation.unallocatedQuantity < 1 &&
+              Number(donation.quantity) > 0
+                ? Math.max(
+                    0,
+                    Number(donation.quantity) - activeAllocatedQuantity,
+                  )
+                : donation.unallocatedQuantity;
             const allocations = await Promise.all(
               (donation.allocations || []).map(async (allocation) => {
                 const person = base.deliveryPeople.find(
@@ -1622,6 +1535,14 @@ const FoodRescueProvider = ({ children }) => {
               estimatedExpiresAt: estimate.estimatedExpiryAt,
               expiresAt: estimate.estimatedExpiryAt,
               urgency: estimate.urgency,
+              ...(recoveredUnallocatedQuantity !==
+              donation.unallocatedQuantity
+                ? {
+                    unallocatedQuantity: recoveredUnallocatedQuantity,
+                    remainingPortions: recoveredUnallocatedQuantity,
+                    unallocatedPortions: recoveredUnallocatedQuantity,
+                  }
+                : {}),
               allocations,
             };
           }),
@@ -1630,7 +1551,11 @@ const FoodRescueProvider = ({ children }) => {
         const refreshed = { ...base, donations };
         commitState(refreshed);
         if (
-          donations.some((donation) => donation.unallocatedQuantity > 0)
+          donations.some(
+            (donation) =>
+              donation.unallocatedQuantity > 0 ||
+              donation.status === "Unmatched",
+          )
         ) {
           await processPendingMatches(refreshed);
         }
@@ -1787,6 +1712,14 @@ const FoodRescueProvider = ({ children }) => {
     },
     [commitState, processPendingMatches],
   );
+
+  const resetDemo = useCallback(() => {
+    const initialState = ensureAvailableDeliveryPeople(createInitialState());
+    commitState(initialState, {
+      requirePersist: true,
+      preservePersistedDonations: false,
+    });
+  }, [commitState]);
 
   const addFoodRule = useCallback(
     async (rule) => {
@@ -2555,6 +2488,7 @@ const FoodRescueProvider = ({ children }) => {
     advanceDelivery,
     setActiveNgo,
     setNgoAvailability,
+    resetDemo,
   };
 
   return (

@@ -842,6 +842,7 @@ const NGODashboard = () => {
     processPendingMatches,
     removeFoodRule,
     rejectAllocation,
+    resetDemo,
     setActiveNgo,
     setNgoAvailability,
     setProposalTimeout,
@@ -1066,6 +1067,24 @@ const NGODashboard = () => {
     }
   };
 
+  const handleResetDemo = () => {
+    if (
+      !window.confirm(
+        "Reset the local demo? This removes saved donations and restores the default NGO capacities and availability.",
+      )
+    ) {
+      return;
+    }
+    try {
+      resetDemo();
+      setSelectedNgoFilter(ALL_NGOS);
+      setHistoryFilter("all");
+      toast.success("Demo reset. Seed NGO capacity and availability restored.");
+    } catch (error) {
+      toast.error(error.message);
+    }
+  };
+
   const handleRemoveRule = async (ruleId) => {
     try {
       await removeFoodRule(ruleId);
@@ -1091,6 +1110,19 @@ const NGODashboard = () => {
               : "Review urgency-ranked proposals, split quantities across NGOs, assign drivers, and follow each delivery along its route."}
           </p>
         </header>
+
+        {!showHistory && (
+          <div className="mt-4 flex justify-center">
+            <button
+              type="button"
+              className="btn btn-sm btn-outline"
+              onClick={handleResetDemo}
+              disabled={isMatching}
+            >
+              Reset Demo
+            </button>
+          </div>
+        )}
 
         <nav
           aria-label="NGO dashboard views"
